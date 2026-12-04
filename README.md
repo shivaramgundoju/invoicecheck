@@ -380,6 +380,31 @@ in the `documents` table. `render.yaml` at the repository root defines the servi
 | `LLM_BASE_URL` | Provider's OpenAI-compatible base URL |
 | `LLM_MODEL` | Model name for that provider |
 
+#### Hosted LLM for extraction
+
+Any provider that speaks the OpenAI `/chat/completions` API works: set `LLM_BASE_URL`,
+`LLM_MODEL` and `LLM_API_KEY` and nothing else changes. The deployment uses **Gemini**
+through Google AI Studio's OpenAI-compatible endpoint, whose free tier needs no billing
+details and supports `response_format: json_object`:
+
+| Variable | Gemini value |
+| --- | --- |
+| `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| `LLM_MODEL` | `gemini-3.5-flash-lite` |
+| `LLM_API_KEY` | A key from <https://aistudio.google.com/apikey> |
+
+Only models on Google's free tier work without billing enabled; `gemini-3.5-flash-lite`
+is one of them, while a retired id such as `gemini-2.5-flash` answers `404` for new
+accounts. `GET {LLM_BASE_URL}/models` with the key lists what the project can actually
+call. Since the 2026-03-23 Gemini terms, only paid services may serve API clients to end
+users in the EEA/CH/UK, so the free tier is fine for internal or non-EEA use.
+
+Other free tiers that work the same way: Groq (`https://api.groq.com/openai/v1`, model
+`openai/gpt-oss-120b`), OpenRouter (`https://openrouter.ai/api/v1`) with a `:free` model,
+and Cerebras (`https://api.cerebras.ai/v1`). Leave `LLM_API_KEY` empty and the app cleanly uses its
+rules-based parser instead; a provider error (bad key, out of quota) falls back the same
+way and the invoice carries an `extraction_warnings` entry explaining why.
+
 `postgres://` and `postgresql://` URLs are rewritten to the installed `psycopg`
 driver automatically, and tables are created on first startup, so an empty Neon
 database is enough. Free instances sleep after 15 minutes without traffic and take
