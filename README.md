@@ -232,32 +232,12 @@ With no key the UI shows "Demo mode. No LLM key is configured…" and the API re
 `extraction_mode: "demo_parser"`. That parser reads the real document text; it just
 follows rules instead of asking a model.
 
-### Running it against a local model (optional)
+### Why extraction runs in the background
 
-Ollama speaks the same API, so no code changes:
-
-```powershell
-ollama serve
-ollama pull gemma:2b
-```
-
-```dotenv
-LLM_API_KEY=ollama
-LLM_BASE_URL=http://127.0.0.1:11434/v1
-LLM_MODEL=gemma:2b
-LLM_TIMEOUT_SECONDS=180
-```
-
-The key is a placeholder — Ollama ignores it, but the app needs a non-empty value to
-switch AI on.
-
-Local models are slow on CPU, which is why extraction runs as a background task instead
-of inside the upload request. The upload returns immediately, the record sits in
-`processing`, and the page polls until it's done. On this machine (CPU only) `gemma:2b`
-took about 38 seconds cold and 23 seconds warm on the normal fixture, and 50–60 seconds
-on a denser invoice, so a 60-second timeout cut off real work and 180 is the setting I'd
-recommend. If the model fails or times out you get `extraction_mode: "local_fallback"`
-and a note on the review screen telling you to check every field.
+A model can take a while to answer, so extraction can't live inside the upload request.
+The upload returns at once, the record sits in `processing`, and the page polls until it's
+done. If the model fails or times out, you get `extraction_mode: "local_fallback"` and a
+note on the review screen telling you to check every field by hand.
 
 ### API
 
@@ -457,15 +437,17 @@ provider during testing; only the synthetic fixtures.
 7. **Add proper end-to-end tests** for the browser flow in CI, replacing the ad-hoc script
    I used.
 
-## Demo: <link to a 3–5 minute video>
+## Demo: [docs/demo.mp4](docs/demo.mp4)
 
-**No video link is included, because I didn't record one.** I'd rather leave this blank
-than add a link that doesn't work.
+**[Watch the screen capture (22 seconds, no sound)](docs/demo.mp4)**
 
-The walkthrough I'd record: start both services, upload the normal PDF and compare the
-extracted fields with the preview, then upload the wrong-totals, missing-number, duplicate
-and blurry fixtures to show each warning in turn, and finish by editing a field and
-marking the invoice reviewed.
+It was recorded against the live deployment, not a local build. It shows one invoice
+going through the whole path: upload a PDF, the background job starts, the extracted
+values appear next to the original document, and the validation results come back clean
+with "Ready for Clerk Review". Captions mark each step.
 
-Until then, the live app, the fixtures and the commands above let you reproduce the whole
-workflow in a few minutes.
+It's a recording of the single happy path, so it doesn't cover the warning cases — the
+fixtures for those are in `backend/tests/fixtures/` and the results table above says what
+each one produces. A longer narrated walkthrough would cover the wrong-totals,
+missing-number, duplicate and blurry invoices, then edit a field and mark the invoice
+reviewed; I kept this one short because that flow is easy to reproduce from the live app.
