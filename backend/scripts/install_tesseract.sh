@@ -49,6 +49,15 @@ if ! apt-get "${APT_OPTS[@]}" -qq update >>"$LOG" 2>&1; then
     exit 0
 fi
 
+# Library package names differ between releases (libtesseract4 on Ubuntu jammy,
+# libtesseract5 on Debian bookworm), so ask apt to resolve the dependency tree
+# instead of hard-coding names.
+RESOLVED=$(apt-get "${APT_OPTS[@]}" -s install tesseract-ocr tesseract-ocr-eng 2>/dev/null \
+    | awk '/^Inst / {print $2}' | cut -d: -f1 | sort -u)
+if [ -n "$RESOLVED" ]; then
+    PACKAGES=($RESOLVED)
+fi
+
 cd "$TMP/downloads" || exit 0
 log "Downloading ${PACKAGES[*]}"
 if ! apt-get "${APT_OPTS[@]}" download "${PACKAGES[@]}" >>"$LOG" 2>&1; then
