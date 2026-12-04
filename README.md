@@ -353,15 +353,19 @@ separately.
 ### API on Render
 
 The backend needs a writable directory (SQLite plus the stored invoices) and the
-Tesseract binary, so it runs as a Docker web service with a persistent disk. `render.yaml`
-at the repository root defines it:
+Tesseract binary, so it runs on Render as a native Python web service with a
+persistent disk. No Docker image is involved. `render.yaml` at the repository root
+defines it:
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/shivaramgundoju/invoicecheck)
 
 1. In Render, choose **New + → Blueprint** and select this repository, or use the
    button above.
-2. Render creates `invoicecheck-api` from `backend/Dockerfile` with a 1 GB disk mounted
-   at `/var/data` (a disk requires the paid `starter` plan; `free` cannot attach one).
+2. Render creates `invoicecheck-api` with the Python runtime (root directory
+   `backend`), a 1 GB disk mounted at `/var/data`, and runs
+   `buildCommand: bash scripts/install_tesseract.sh && pip install -r requirements.txt`
+   followed by `startCommand: bash scripts/start.sh`. A disk requires the paid
+   `starter` plan; `free` cannot attach one.
 3. Fill in the secrets that `render.yaml` leaves unset:
 
 | Variable | Value |
@@ -374,7 +378,20 @@ at the repository root defines it:
 `DATABASE_URL` (`sqlite:////var/data/invoices.db`) and `UPLOAD_DIR`
 (`/var/data/uploads`) are set by the blueprint and must stay on the disk, otherwise
 every deploy starts with an empty database. Background extraction works here because
-the container is long-lived, unlike a serverless function.
+the service is a long-lived process, unlike a serverless function.
+
+#### Tesseract without root
+
+Render's native runtime does not grant root, so `apt-get install tesseract-ocr` is not
+available. `scripts/install_tesseract.sh` downloads the Ubuntu packages
+(`liblept5`, `libtesseract4`, `tesseract-ocr`, `tesseract-ocr-eng`), unpacks them into
+`$HOME/.local/tesseract`, and writes an `env.sh` with `PATH`, `LD_LIBRARY_PATH`,
+`TESSERACT_CMD` and `TESSDATA_PREFIX`. `scripts/start.sh` sources that file before
+starting uvicorn.
+
+If the vendoring step fails, the deploy still succeeds: `/api/health` then reports
+`ocr_configured: false`, and scanned PDFs/images are saved but fall back to manual
+entry, while PDFs with a text layer keep working normally.
 
 ### Frontend on Vercel
 
