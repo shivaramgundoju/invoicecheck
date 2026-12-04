@@ -30,6 +30,10 @@ app = FastAPI(
     ),
     version="1.0.0",
     lifespan=lifespan,
+    # FastAPI's built-in OpenTelemetry hooks call into a telemetry module that
+    # raises TypeError on some builds/hosts, which turns every request into a 500.
+    # This service emits no telemetry of its own, so the layer is switched off.
+    telemetry={"tracing": False, "metrics": False, "logs": False},
 )
 
 app.add_middleware(
