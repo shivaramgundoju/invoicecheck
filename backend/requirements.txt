@@ -1,13 +1,16 @@
-fastapi>=0.115,<1.0
-uvicorn[standard]>=0.34,<1.0
-python-multipart>=0.0.20,<1.0
-SQLAlchemy>=2.0,<3.0
+# Runtime dependencies, pinned to the versions the app is tested against.
+# Deploys must be reproducible: an unpinned install pulled a FastAPI build whose
+# telemetry module raised TypeError on every request.
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+SQLAlchemy==2.1.9
 psycopg[binary]>=3.2,<4.0
-pydantic>=2.10,<3.0
-PyMuPDF>=1.25,<3.0
-pytesseract>=0.3.13,<1.0
-Pillow>=11.0,<14.0
-httpx>=0.28,<1.0
+pydantic==2.14.4
+PyMuPDF==2.2
+pytesseract==0.3.13
+Pillow==13.0.0
+httpx==0.29.0
 python-dotenv>=1.0,<2.0
 
 # Used when running the fixture generation and API tests.
