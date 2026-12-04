@@ -359,6 +359,9 @@ persistent disk, nothing important is written to it: the data lives in a hosted
 Postgres (Neon, free tier) and each uploaded document is stored in that same database
 in the `documents` table. `render.yaml` at the repository root defines the service:
 
+- API: <https://invoicecheck-api.onrender.com>
+- Frontend: <https://invoicecheck-nine.vercel.app>
+
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/shivaramgundoju/invoicecheck)
 
 1. In Render, choose **New + → Blueprint** and select this repository, or use the
@@ -395,11 +398,14 @@ and switching the layer off removes the failing code path.
 #### Tesseract without root
 
 Render's native runtime does not grant root, so `apt-get install tesseract-ocr` is not
-available. `scripts/install_tesseract.sh` downloads the Ubuntu packages
-(`liblept5`, `libtesseract4`, `tesseract-ocr`, `tesseract-ocr-eng`), unpacks them into
-`$HOME/.local/tesseract`, and writes an `env.sh` with `PATH`, `LD_LIBRARY_PATH`,
-`TESSERACT_CMD` and `TESSDATA_PREFIX`. `scripts/start.sh` sources that file before
-starting uvicorn.
+available. `scripts/install_tesseract.sh` asks apt which packages `tesseract-ocr` and
+`tesseract-ocr-eng` resolve to on the build's distribution (`apt-get -s install`), so it
+works on both Ubuntu and Debian without hard-coded library names, downloads those
+packages, and unpacks them into `backend/.tesseract`. The path is inside the project on
+purpose: the build and the runtime do not share a `$HOME` on Render, so a binary placed
+there would be invisible to the running app. An `env.sh` with `PATH`,
+`LD_LIBRARY_PATH`, `TESSERACT_CMD` and `TESSDATA_PREFIX` is written next to it, and
+`scripts/start.sh` sources that before starting uvicorn.
 
 If the vendoring step fails, the deploy still succeeds: `/api/health` then reports
 `ocr_configured: false`, and scanned PDFs/images are saved but fall back to manual
