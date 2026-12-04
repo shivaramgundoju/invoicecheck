@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+backend/.venv/
+
+# Node
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Runtime data
+backend/invoices.db
+backend/invoices.db-*
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Test and browser output
+test-results/
+playwright-report/
+coverage/
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

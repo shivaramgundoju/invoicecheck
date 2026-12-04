@@ -1,0 +1,199 @@
+{
+  "invoice_01_normal_digital.pdf": {
+    "scenario": "Normal digital PDF",
+    "expected": {
+      "vendor_name": "Northstar Office Supplies Ltd",
+      "vendor_address": "18 Kingsway Business Park, Leeds LS1 4AB",
+      "invoice_number": "NS-2026-1042",
+      "invoice_date": "18 February 2026",
+      "due_date": "20 March 2026",
+      "purchase_order_number": "PO-4417",
+      "currency": "GBP",
+      "items": [
+        {
+          "description": "Ergonomic task chairs",
+          "quantity": 4,
+          "unit_price": 310.0,
+          "tax": 248.0,
+          "line_total": 1240.0
+        },
+        {
+          "description": "Height adjustable desks",
+          "quantity": 2,
+          "unit_price": 540.0,
+          "tax": 216.0,
+          "line_total": 1080.0
+        }
+      ],
+      "subtotal": 2320.0,
+      "tax_amount": 464.0,
+      "additional_charges": 0.0,
+      "discount": 0.0,
+      "total_amount": 2784.0
+    },
+    "validation_expectation": "All checks pass; extraction uses PDF text."
+  },
+  "invoice_02_scanned.png": {
+    "scenario": "Scanned invoice image",
+    "expected": {
+      "vendor_name": "Bramble & Co Facilities",
+      "vendor_address": "7 Market Lane, Bristol BS1 2QT",
+      "invoice_number": "BF-7719",
+      "invoice_date": "2 March 2026",
+      "due_date": "1 April 2026",
+      "purchase_order_number": "PO-2208",
+      "currency": "GBP",
+      "items": [
+        {
+          "description": "Replacement door handles",
+          "quantity": 6,
+          "unit_price": 45.5,
+          "tax": 54.6,
+          "line_total": 273.0
+        },
+        {
+          "description": "Fire door inspection",
+          "quantity": 1,
+          "unit_price": 180.0,
+          "tax": 36.0,
+          "line_total": 180.0
+        }
+      ],
+      "subtotal": 453.0,
+      "tax_amount": 90.6,
+      "additional_charges": 0.0,
+      "discount": 0.0,
+      "total_amount": 543.6
+    },
+    "validation_expectation": "OCR extracts values; calculations pass. OCR uncertainty may require review."
+  },
+  "invoice_03_missing_number.pdf": {
+    "scenario": "Missing invoice number",
+    "expected": {
+      "vendor_name": "Westbridge Stationery Co.",
+      "vendor_address": "44 College Road, Manchester M15 6AA",
+      "invoice_number": null,
+      "invoice_date": "10 January 2026",
+      "due_date": "9 February 2026",
+      "purchase_order_number": "PO-8830",
+      "currency": "GBP",
+      "items": [
+        {
+          "description": "A4 copier paper boxes",
+          "quantity": 12,
+          "unit_price": 24.5,
+          "tax": 58.8,
+          "line_total": 294.0
+        },
+        {
+          "description": "Printer toner cartridges",
+          "quantity": 3,
+          "unit_price": 76.0,
+          "tax": 45.6,
+          "line_total": 228.0
+        }
+      ],
+      "subtotal": 522.0,
+      "tax_amount": 104.4,
+      "additional_charges": 0.0,
+      "discount": 0.0,
+      "total_amount": 626.4
+    },
+    "validation_expectation": "Required fields fail; duplicate check is skipped."
+  },
+  "invoice_04_incorrect_totals.pdf": {
+    "scenario": "Incorrect financial totals",
+    "expected": {
+      "vendor_name": "Harbour Print Works Ltd",
+      "vendor_address": "Unit 9, Dockside Estate, Liverpool L3 4BX",
+      "invoice_number": "HP-5501",
+      "invoice_date": "5 March 2026",
+      "due_date": "4 April 2026",
+      "purchase_order_number": "PO-3312",
+      "currency": "GBP",
+      "items": [
+        {
+          "description": "Conference brochures",
+          "quantity": 500,
+          "unit_price": 1.2,
+          "tax": 120.0,
+          "line_total": 600.0
+        },
+        {
+          "description": "Vinyl banners",
+          "quantity": 4,
+          "unit_price": 100.0,
+          "tax": 80.0,
+          "line_total": 400.0
+        }
+      ],
+      "subtotal": 1000.0,
+      "tax_amount": 200.0,
+      "additional_charges": 0.0,
+      "discount": 0.0,
+      "total_amount": 1350.0
+    },
+    "validation_expectation": "Total calculation fails with a 150.00 difference."
+  },
+  "invoice_05_duplicate.pdf": {
+    "scenario": "Duplicate vendor and invoice number",
+    "expected": {
+      "vendor_name": "NORTHSTAR OFFICE SUPPLIES LIMITED",
+      "vendor_address": "18 Kingsway Business Park, Leeds LS1 4AB",
+      "invoice_number": "NS-2026-1042",
+      "invoice_date": "18 February 2026",
+      "due_date": "20 March 2026",
+      "purchase_order_number": "PO-4417",
+      "currency": "GBP",
+      "items": [
+        {
+          "description": "Ergonomic task chairs",
+          "quantity": 4,
+          "unit_price": 310.0,
+          "tax": 248.0,
+          "line_total": 1240.0
+        },
+        {
+          "description": "Height adjustable desks",
+          "quantity": 2,
+          "unit_price": 540.0,
+          "tax": 216.0,
+          "line_total": 1080.0
+        }
+      ],
+      "subtotal": 2320.0,
+      "tax_amount": 464.0,
+      "additional_charges": 0.0,
+      "discount": 0.0,
+      "total_amount": 2784.0
+    },
+    "validation_expectation": "Potential duplicate flagged after invoice 01 is uploaded."
+  },
+  "invoice_06_blurry_ambiguous.jpg": {
+    "scenario": "Blurry invoice with ambiguous date",
+    "expected": {
+      "vendor_name": "Greenwich Building Repairs Ltd",
+      "vendor_address": "2 Creekside, London SE8 3DZ",
+      "invoice_number": "GR-3847",
+      "invoice_date": "04/03/2026",
+      "due_date": "02/04/2026",
+      "purchase_order_number": null,
+      "currency": "GBP",
+      "items": [
+        {
+          "description": "Emergency pipe repair",
+          "quantity": 1,
+          "unit_price": 240.0,
+          "tax": 48.0,
+          "line_total": 240.0
+        }
+      ],
+      "subtotal": 240.0,
+      "tax_amount": 48.0,
+      "additional_charges": 0.0,
+      "discount": 0.0,
+      "total_amount": 288.0
+    },
+    "validation_expectation": "Ambiguous date is withheld and flagged; low OCR confidence triggers review."
+  }
+}
