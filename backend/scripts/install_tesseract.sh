@@ -2,8 +2,9 @@
 # Installs Tesseract for a rootless host (Render's native Python runtime).
 #
 # `apt-get install` needs root, which the build environment does not grant.
-# Downloading the Ubuntu packages and unpacking them into $HOME works instead:
-# every file the binary needs lands in one directory, so no system state changes.
+# Downloading the distribution packages and unpacking them into a project-local
+# directory works instead: every file the binary needs lands in one place, so no
+# system state changes.
 #
 # Failure is not fatal. Without Tesseract the API still runs; scanned PDFs and
 # images fall back to manual entry, and /api/health reports ocr_configured: false.
