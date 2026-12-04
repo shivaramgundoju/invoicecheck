@@ -6,7 +6,17 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import (
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    Numeric,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.database import Base
@@ -64,6 +74,25 @@ class Invoice(Base):
     line_items: Mapped[list["LineItem"]] = relationship(
         back_populates="invoice", cascade="all, delete-orphan", order_by="LineItem.position"
     )
+
+
+class DocumentBlob(Base):
+    """The original uploaded document.
+
+    Stored in the database rather than on disk so the API keeps working on hosts
+    without a persistent disk: files survive redeploys, restarts and spin-downs.
+    Documents are capped by MAX_UPLOAD_MB, so the row stays small.
+    """
+
+    __tablename__ = "documents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    invoice_id: Mapped[int] = mapped_column(
+        ForeignKey("invoices.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    stored_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
 
 
 class LineItem(Base):

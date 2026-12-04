@@ -19,14 +19,16 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse
+from urllib.parse import quote
+
+from fastapi.responses import FileResponse, Response
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database.database import SessionLocal, get_db
-from app.models.invoice import Invoice, LineItem, utc_now
+from app.models.invoice import DocumentBlob, Invoice, LineItem, utc_now
 from app.schemas.invoice import (
     InvoiceResponse,
     InvoiceUpdate,
@@ -34,7 +36,7 @@ from app.schemas.invoice import (
     ValidationCheck,
 )
 from app.services.ai_extractor import ExtractionOutcome, extract_invoice_fields
-from app.services.document_processor import extract_document_text
+from app.services.document_processor import extract_document_bytes
 from app.services.text_utils import format_money, format_quantity, parse_date
 from app.services.validation_service import (
     DuplicateMatch,
@@ -76,8 +78,7 @@ async def upload_invoice(
     _verify_file_content(content, extension)
     file_hash = hashlib.sha256(content).hexdigest()
     stored_name = f"{uuid.uuid4().hex}{extension}"
-    stored_path = settings.upload_dir / stored_name
-    stored_path.write_bytes(content)
+    media_type = _media_type_for_extension(extension)
 
     # Extraction and validation are slow with a local model, so the record is created
     # immediately in a "processing" state and filled in by a background task. This keeps
@@ -86,10 +87,12 @@ async def upload_invoice(
         invoice = Invoice(
             file_name=original_name,
             stored_file_name=stored_name,
-            file_path=str(stored_path),
+            # Legacy column: documents now live in the documents table, so there is
+            # no path on disk. Older rows still populate it and are served from there.
+            file_path="",
             # Use the verified extension, not the client-provided content type, so the
             # preview endpoint never serves a document as a different media type.
-            file_type=_media_type_for_extension(extension),
+            file_type=media_type,
             file_size=len(content),
             file_hash=file_hash,
             extraction_mode="processing",
@@ -97,12 +100,20 @@ async def upload_invoice(
             overall_status="processing",
         )
         db.add(invoice)
+        db.flush()
+        db.add(
+            DocumentBlob(
+                invoice_id=invoice.id,
+                stored_name=stored_name,
+                content_type=media_type,
+                data=content,
+            )
+        )
         db.commit()
         db.refresh(invoice)
     except Exception as exc:
         logger.exception("Invoice upload could not be saved")
         db.rollback()
-        stored_path.unlink(missing_ok=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Invoice processing failed. The file was not saved. Please try again.",
@@ -196,9 +207,25 @@ def mark_invoice_reviewed(invoice_id: int, db: Session = Depends(get_db)) -> Inv
 
 
 @router.get("/{invoice_id}/document")
-def get_invoice_document(invoice_id: int, db: Session = Depends(get_db)) -> FileResponse:
+def get_invoice_document(invoice_id: int, db: Session = Depends(get_db)) -> Response:
     invoice = _get_invoice_or_404(db, invoice_id)
-    document_path = Path(invoice.file_path)
+    blob = db.scalar(select(DocumentBlob).where(DocumentBlob.invoice_id == invoice.id))
+    disposition = f"inline; filename*=UTF-8''{quote(invoice.file_name)}"
+
+    if blob is not None:
+        return Response(
+            content=blob.data,
+            media_type=blob.content_type,
+            headers={"Content-Disposition": disposition},
+        )
+
+    # Rows created before documents were stored in the database still have a file
+    # on disk. Serve those so existing local records keep their preview.
+    document_path = Path(invoice.file_path) if invoice.file_path else None
+    if document_path is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="The original document is unavailable."
+        )
 
     try:
         resolved = document_path.resolve()
@@ -233,8 +260,11 @@ def _process_invoice(invoice_id: int) -> None:
             return
 
         try:
-            stored_path = Path(invoice.file_path)
-            document = extract_document_text(stored_path, stored_path.suffix.lower())
+            blob = db.scalar(select(DocumentBlob).where(DocumentBlob.invoice_id == invoice.id))
+            if blob is None:
+                raise RuntimeError("The original document is missing from the database.")
+            extension = Path(blob.stored_name).suffix
+            document = extract_document_bytes(blob.data, extension)
             extraction = extract_invoice_fields(document.text, document.warnings)
 
             warnings = list(extraction.warnings)

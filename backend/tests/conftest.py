@@ -27,7 +27,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.database.database import SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models.invoice import Invoice, LineItem  # noqa: E402
+from app.models.invoice import DocumentBlob, Invoice, LineItem  # noqa: E402
 
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
@@ -42,6 +42,7 @@ def client():
 @pytest.fixture(autouse=True)
 def clean_database(client):
     with SessionLocal() as session:
+        session.query(DocumentBlob).delete()
         session.query(LineItem).delete()
         session.query(Invoice).delete()
         session.commit()

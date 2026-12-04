@@ -120,7 +120,7 @@ Browser (React + Vite)
 FastAPI routes (/api)
   |
   +--> file extension, size and signature validation
-  +--> SHA-256 hash, save file under backend/uploads/
+  +--> SHA-256 hash, store the original document in the database
   +--> PyMuPDF text layer, or render pages and run Tesseract OCR
   +--> LLM JSON extraction (if configured)
   |      or clearly labelled local parser (demo/no key/labelled fallback)
@@ -217,8 +217,9 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 On macOS/Linux, activate with `source .venv/bin/activate` and copy with
 `cp .env.example .env`.
 
-The SQLite schema is created automatically on startup. Uploaded files go to
-`backend/uploads/` by default. API docs are available at
+The schema is created automatically on startup. Locally that is SQLite
+(`backend/invoices.db`). Uploaded documents are kept in the `documents` table, so no
+separate file store or disk is needed. API docs are available at
 <http://127.0.0.1:8000/docs> and health at <http://127.0.0.1:8000/api/health>.
 
 If OCR is not installed, the app still accepts and stores a document and switches to
@@ -352,33 +353,35 @@ separately.
 
 ### API on Render
 
-The backend needs a writable directory (SQLite plus the stored invoices) and the
-Tesseract binary, so it runs on Render as a native Python web service with a
-persistent disk. No Docker image is involved. `render.yaml` at the repository root
-defines it:
+The backend runs on Render's **free** instance type as a native Python web service
+(no Docker). Because a free instance has an ephemeral filesystem and cannot attach a
+persistent disk, nothing important is written to it: the data lives in a hosted
+Postgres (Neon, free tier) and each uploaded document is stored in that same database
+in the `documents` table. `render.yaml` at the repository root defines the service:
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/shivaramgundoju/invoicecheck)
 
 1. In Render, choose **New + → Blueprint** and select this repository, or use the
    button above.
-2. Render creates `invoicecheck-api` with the Python runtime (root directory
-   `backend`), a 1 GB disk mounted at `/var/data`, and runs
+2. Render creates `invoicecheck-api` on the Python runtime (root directory `backend`)
+   and runs
    `buildCommand: bash scripts/install_tesseract.sh && pip install -r requirements.txt`
-   followed by `startCommand: bash scripts/start.sh`. A disk requires the paid
-   `starter` plan; `free` cannot attach one.
+   followed by `startCommand: bash scripts/start.sh`.
 3. Fill in the secrets that `render.yaml` leaves unset:
 
 | Variable | Value |
 | --- | --- |
+| `DATABASE_URL` | Neon connection string, e.g. `postgresql://user:pass@ep-xxx.eu-central-1.aws.neon.tech/invoicecheck?sslmode=require` |
 | `CORS_ORIGINS` | The deployed Vercel origin, e.g. `https://invoicecheck.vercel.app` |
 | `LLM_API_KEY` | Key for the hosted provider |
 | `LLM_BASE_URL` | Provider's OpenAI-compatible base URL |
 | `LLM_MODEL` | Model name for that provider |
 
-`DATABASE_URL` (`sqlite:////var/data/invoices.db`) and `UPLOAD_DIR`
-(`/var/data/uploads`) are set by the blueprint and must stay on the disk, otherwise
-every deploy starts with an empty database. Background extraction works here because
-the service is a long-lived process, unlike a serverless function.
+`postgres://` and `postgresql://` URLs are rewritten to the installed `psycopg`
+driver automatically, and tables are created on first startup, so an empty Neon
+database is enough. Free instances sleep after 15 minutes without traffic and take
+about a minute to wake, which is expected; background extraction still finishes
+because the frontend polls while the service is awake.
 
 #### Tesseract without root
 
@@ -407,11 +410,12 @@ Vite inlines that value at build time, so changing the API URL requires a redepl
 
 ### Why the API is not on Vercel
 
-Vercel functions have a read-only filesystem with only `/tmp` writable, so SQLite and
-the uploaded documents would be lost on every cold start; the platform image has no
-Tesseract, which breaks scanned invoices; and work that continues after the response
-is not guaranteed, which is exactly what the background extraction depends on. The
-API therefore stays on a host with a disk.
+Storage is no longer the reason — with Postgres and the `documents` table the API keeps
+nothing on local disk. Two other limits still apply: the Vercel runtime image has no
+Tesseract, so scanned invoices and image uploads would fall back to manual entry; and
+work that continues after the HTTP response is not guaranteed on a serverless
+function, which is exactly what the background extraction relies on. Keeping the API
+on Render avoids both.
 
 ## How I checked it works
 

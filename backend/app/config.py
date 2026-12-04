@@ -12,7 +12,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BACKEND_DIR / ".env")
 
 
-def _sqlite_url_from_env() -> str:
+def _database_url_from_env() -> str:
     configured = os.getenv("DATABASE_URL")
     if not configured:
         return f"sqlite:///{(BACKEND_DIR / 'invoices.db').as_posix()}"
@@ -20,6 +20,11 @@ def _sqlite_url_from_env() -> str:
     if configured.startswith(prefix):
         relative = configured[len(prefix) :]
         return f"sqlite:///{(BACKEND_DIR / relative).as_posix()}"
+    # Hosts hand out URLs without a driver (postgres:// or postgresql://). SQLAlchemy
+    # needs one spelled out, and psycopg 3 is the installed driver.
+    for scheme in ("postgres://", "postgresql://"):
+        if configured.startswith(scheme):
+            return "postgresql+psycopg://" + configured[len(scheme) :]
     return configured
 
 
@@ -34,7 +39,7 @@ class Settings:
     app_name = "InvoiceCheck API"
     api_prefix = "/api"
 
-    database_url: str = _sqlite_url_from_env()
+    database_url: str = _database_url_from_env()
     upload_dir: Path = _upload_dir_from_env()
     max_upload_bytes: int = int(os.getenv("MAX_UPLOAD_MB", "10")) * 1024 * 1024
 

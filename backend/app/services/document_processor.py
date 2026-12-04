@@ -19,6 +19,23 @@ class DocumentText:
     ocr_confidence: float | None = None
 
 
+def extract_document_bytes(content: bytes, extension: str) -> DocumentText:
+    """Extract text from bytes held in the database.
+
+    PyMuPDF and Tesseract both work on paths, so the bytes are written to a
+    temporary file that is removed again immediately afterwards. The host's temp
+    directory is writable even when the rest of the filesystem is not.
+    """
+    suffix = extension.lower()
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
+        handle.write(content)
+        temp_path = handle.name
+    try:
+        return extract_document_text(temp_path, suffix)
+    finally:
+        Path(temp_path).unlink(missing_ok=True)
+
+
 def extract_document_text(file_path: str | Path, extension: str) -> DocumentText:
     extension = extension.lower()
 
