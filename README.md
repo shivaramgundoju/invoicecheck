@@ -345,6 +345,54 @@ cd backend
 All supplier names, addresses and amounts are fictional and marked as synthetic on the
 documents.
 
+## Deployment
+
+The app splits into a static frontend and a stateful API, so the two halves are hosted
+separately.
+
+### API on Render
+
+The backend needs a writable directory (SQLite plus the stored invoices) and the
+Tesseract binary, so it runs as a Docker web service with a persistent disk. `render.yaml`
+at the repository root defines it:
+
+1. In Render, choose **New + → Blueprint** and select this repository.
+2. Render creates `invoicecheck-api` from `backend/Dockerfile` with a 1 GB disk mounted
+   at `/var/data` (a disk requires the paid `starter` plan; `free` cannot attach one).
+3. Fill in the secrets that `render.yaml` leaves unset:
+
+| Variable | Value |
+| --- | --- |
+| `CORS_ORIGINS` | The deployed Vercel origin, e.g. `https://invoicecheck.vercel.app` |
+| `LLM_API_KEY` | Key for the hosted provider |
+| `LLM_BASE_URL` | Provider's OpenAI-compatible base URL |
+| `LLM_MODEL` | Model name for that provider |
+
+`DATABASE_URL` (`sqlite:////var/data/invoices.db`) and `UPLOAD_DIR`
+(`/var/data/uploads`) are set by the blueprint and must stay on the disk, otherwise
+every deploy starts with an empty database. Background extraction works here because
+the container is long-lived, unlike a serverless function.
+
+### Frontend on Vercel
+
+Import the repository as a new Vercel project with **Root Directory = `frontend`**.
+Vercel detects Vite, runs `npm run build` and serves `dist`. Set one environment
+variable before the first deploy:
+
+| Variable | Value |
+| --- | --- |
+| `VITE_API_BASE_URL` | `https://<your-service>.onrender.com/api` |
+
+Vite inlines that value at build time, so changing the API URL requires a redeploy.
+
+### Why the API is not on Vercel
+
+Vercel functions have a read-only filesystem with only `/tmp` writable, so SQLite and
+the uploaded documents would be lost on every cold start; the platform image has no
+Tesseract, which breaks scanned invoices; and work that continues after the response
+is not guaranteed, which is exactly what the background extraction depends on. The
+API therefore stays on a host with a disk.
+
 ## How I checked it works
 
 ### Automated checks

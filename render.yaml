@@ -1,0 +1,38 @@
+# Render blueprint for the InvoiceCheck API.
+# Deploy from the Render dashboard: New + -> Blueprint -> pick this repository.
+# The disk keeps SQLite and the uploaded documents across deploys and restarts.
+services:
+  - type: web
+    name: invoicecheck-api
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    disk:
+      name: invoicecheck-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DATABASE_URL
+        value: sqlite:////var/data/invoices.db
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
+      - key: MAX_UPLOAD_MB
+        value: "10"
+      - key: LLM_TIMEOUT_SECONDS
+        value: "90"
+      - key: TESSERACT_CMD
+        value: /usr/bin/tesseract
+      # Set these in the dashboard. The frontend origin must be the deployed
+      # Vercel URL, otherwise the browser blocks every API call.
+      - key: CORS_ORIGINS
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        sync: false
+      - key: LLM_MODEL
+        sync: false
