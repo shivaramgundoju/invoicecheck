@@ -356,7 +356,10 @@ The backend needs a writable directory (SQLite plus the stored invoices) and the
 Tesseract binary, so it runs as a Docker web service with a persistent disk. `render.yaml`
 at the repository root defines it:
 
-1. In Render, choose **New + → Blueprint** and select this repository.
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/shivaramgundoju/invoicecheck)
+
+1. In Render, choose **New + → Blueprint** and select this repository, or use the
+   button above.
 2. Render creates `invoicecheck-api` from `backend/Dockerfile` with a 1 GB disk mounted
    at `/var/data` (a disk requires the paid `starter` plan; `free` cannot attach one).
 3. Fill in the secrets that `render.yaml` leaves unset:
