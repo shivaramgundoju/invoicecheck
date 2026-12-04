@@ -411,7 +411,7 @@ If the vendoring step fails, the deploy still succeeds: `/api/health` then repor
 `ocr_configured: false`, and scanned PDFs/images are saved but fall back to manual
 entry, while PDFs with a text layer keep working normally. Because build output is not
 retrievable through the Render API, every install step is written to
-`$HOME/.local/tesseract/install.log`, and `scripts/start.sh` prints that log at boot
+`backend/.tesseract/install.log`, and `scripts/start.sh` prints that log at boot
 when the binary is missing. Packages are unpacked with `dpkg-deb` when present and with
 `scripts/unpack_deb.py` (standard library, `ar` + `tarfile`) otherwise.
 
