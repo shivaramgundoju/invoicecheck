@@ -252,7 +252,7 @@ Backend (`backend/.env`):
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | `sqlite:///./invoices.db` | SQLAlchemy database URL. Relative SQLite paths resolve from `backend/`. |
-| `UPLOAD_DIR` | `./uploads` | Directory for saved originals. Relative paths resolve from `backend/`. |
+| `UPLOAD_DIR` | `./uploads` | Only used for documents stored before they moved into the database; new uploads never touch the disk. |
 | `MAX_UPLOAD_MB` | `10` | Maximum upload size in megabytes. |
 | `CORS_ORIGINS` | local Vite origins | Comma-separated allowed frontend origins. |
 | `TESSERACT_CMD` | auto-detected | Optional explicit path to `tesseract.exe`. |
@@ -383,6 +383,15 @@ database is enough. Free instances sleep after 15 minutes without traffic and ta
 about a minute to wake, which is expected; background extraction still finishes
 because the frontend polls while the service is awake.
 
+#### Pinned dependencies and disabled telemetry
+
+`backend/requirements.txt` pins exact versions. An unpinned install on Render pulled a
+build whose `fastapi.telemetry` logging helper rejected its own call signature, so every
+request returned `500` while the same code answered normally on a developer machine.
+Pinning alone did not settle it, so the app now constructs `FastAPI` with
+`telemetry={"tracing": False, "metrics": False, "logs": False}`: it emits no telemetry,
+and switching the layer off removes the failing code path.
+
 #### Tesseract without root
 
 Render's native runtime does not grant root, so `apt-get install tesseract-ocr` is not
@@ -394,7 +403,11 @@ starting uvicorn.
 
 If the vendoring step fails, the deploy still succeeds: `/api/health` then reports
 `ocr_configured: false`, and scanned PDFs/images are saved but fall back to manual
-entry, while PDFs with a text layer keep working normally.
+entry, while PDFs with a text layer keep working normally. Because build output is not
+retrievable through the Render API, every install step is written to
+`$HOME/.local/tesseract/install.log`, and `scripts/start.sh` prints that log at boot
+when the binary is missing. Packages are unpacked with `dpkg-deb` when present and with
+`scripts/unpack_deb.py` (standard library, `ar` + `tarfile`) otherwise.
 
 ### Frontend on Vercel
 

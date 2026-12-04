@@ -33,3 +33,6 @@ coverage/
 Thumbs.db
 .idea/
 .vscode/
+
+# Vendored OCR binary created during the Render build
+backend/.tesseract/

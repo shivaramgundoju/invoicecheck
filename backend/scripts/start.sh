@@ -4,7 +4,7 @@
 # managed to install them.
 set -euo pipefail
 
-TESSERACT_HOME="$HOME/.local/tesseract"
+TESSERACT_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.tesseract"
 
 if [ -f "$TESSERACT_HOME/env.sh" ]; then
     # shellcheck disable=SC1091

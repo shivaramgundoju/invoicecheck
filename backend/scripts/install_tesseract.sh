@@ -12,7 +12,9 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEST="$HOME/.local/tesseract"
+# Inside the project, not $HOME: the build and the runtime do not share a home
+# directory on Render, so a binary in $HOME is invisible once the app starts.
+DEST="$(cd "$SCRIPT_DIR/.." && pwd)/.tesseract"
 LOG="$DEST/install.log"
 PACKAGES=(liblept5 libtesseract4 tesseract-ocr tesseract-ocr-eng)
 
