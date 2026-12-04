@@ -1,209 +1,146 @@
-# The Invoice That Almost Got Paid: Shivaram Gundoju
+# InvoiceCheck
 
-## The problem, in my words
+A small review tool for supplier invoices. You upload a PDF or a picture of an invoice,
+the app pulls out the important fields (supplier, invoice number, dates, totals, line
+items), runs some arithmetic and duplicate checks, and puts everything next to a preview
+of the original document so a person can check it.
 
-A council accounts team receives invoices as digital PDFs, scanned PDFs and phone-style
-images. Someone then retypes the key fields into the payment system. That work is slow,
-repetitive and easy to get wrong: a decimal point can move, a due date can be mistyped,
-or the same invoice can be entered twice.
+It does not approve, schedule or pay anything. It only helps someone read the invoice
+faster and notice the mistakes before they enter it somewhere else.
 
-The dangerous part is not bad OCR by itself. It is a tool that sounds confident when it
-should not. The invoice with a missing number, the scan where `04/03` could mean April or
-March, and the second copy of an already-entered invoice all need to stop and ask a
-person to look.
+**Live app:** <https://invoicecheck-nine.vercel.app>
+**API:** <https://invoicecheck-api.onrender.com/api/health>
 
-I built InvoiceCheck as a review workspace, not an auto-approval tool. It:
+---
 
-- extracts invoice text from digital PDFs with PyMuPDF, and from scans/images with
-  Tesseract OCR;
-- asks an LLM for strict JSON when an API key is configured;
-- falls back to a clearly labelled local parser when it is not;
-- runs deterministic, `Decimal`-based checks against the extracted values;
-- warns about likely duplicates in its own database;
-- lets a clerk compare the original document, edit fields and record a human review;
-- never approves, schedules or pays an invoice.
+## Why I built it
 
-## Questions I asked (and the answers), and questions I'd still ask
+Accounts teams get invoices in every shape imaginable: clean digital PDFs, scanned
+copies, photos taken on a phone. Someone then retypes the numbers into a payment system.
+That is slow, repetitive, and easy to get wrong. A decimal point moves, a due date is
+mistyped, or the same invoice gets entered twice.
 
-I did not have access to council stakeholders or the council's payment system while
-building this challenge. I have therefore not invented stakeholder answers. The full
-list of questions, trade-offs and working assumptions is in
-[`docs/QUESTIONS_AND_ASSUMPTIONS.md`](docs/QUESTIONS_AND_ASSUMPTIONS.md).
+The real danger isn't bad OCR. It's a tool that sounds confident when it shouldn't. Some
+things should always stop and ask a human:
 
-The most important unresolved questions are:
+- an invoice with no invoice number on it;
+- a date like `04/03` that could be April or March;
+- a second copy of an invoice that was already entered.
 
-- **Which payment/ERP system is authoritative?** The current duplicate check only looks
-  in InvoiceCheck's own SQLite database, so it cannot know that an invoice was already
-  paid elsewhere.
-- **Can supplier documents be sent to a third-party LLM?** No privacy or data-processing
-  review has been done. The demo parser is local, but the real LLM path sends document
-  text to the configured provider.
-- **Who is allowed to sign off, and what audit trail is required?** "Mark as Reviewed"
-  is only a data-quality acknowledgement in this MVP. There is no authentication,
-  role management or immutable change history.
-- **What are the council's duplicate and retention rules?** I use normalised supplier
-  name plus invoice number, with a fuzzy supplier-name match, and retain records
-  indefinitely in local storage.
+So this app is a review workspace, not an auto-approver. Every uncertain value is left
+blank and flagged, rather than guessed.
 
-Questions I would still ask cover accepted formats and volumes, currency/FX handling,
-OCR quality and languages, existing supplier numbering conventions, purchase-order
-matching, privacy and data residency, document retention, deletion requests, approval
-responsibilities, accessibility and production hosting.
+## What it does
 
-## Assumptions I made
+- Reads text out of digital PDFs with PyMuPDF, and out of scans/photos with Tesseract OCR.
+- Sends the text to an LLM (when a key is configured) and asks for strict JSON back.
+- Falls back to a clearly labelled local rule-based parser when there's no key or the
+  LLM fails.
+- Runs deterministic checks using `Decimal` arithmetic: required fields, date order,
+  line-item maths, subtotal/tax/total reconciliation, duplicates.
+- Compares each new invoice against earlier ones by file hash and by supplier + invoice
+  number.
+- Shows the original document side by side with editable extracted fields.
+- Lets a clerk mark an invoice as reviewed. Editing it afterwards reopens it.
+- Never pays, approves or schedules anything.
 
-- The council is UK-based and most invoices are in GBP. Currency codes are preserved
-  but no exchange-rate conversion is attempted.
-- One invoice is uploaded per file. Multi-page PDFs are supported; a scanned PDF with no
-  usable text layer is rendered and OCR'd.
-- Missing or ambiguous information must not be guessed. For example, `04/03/2026` is
-  left blank and flagged because day/month order cannot be established.
-- Extracted values should stay as printed, even when the invoice's arithmetic is wrong.
-  Validation is responsible for reporting the mismatch, not silently correcting it.
-- A 0.02 tolerance is reasonable for display rounding. A line total may either exclude
-  or include the line's tax, because both layouts occur in practice.
-- Duplicate detection is a warning for a person to investigate, not an automatic
-  rejection. The later upload is flagged first. When an older record is revalidated,
-  only earlier records are compared, so the original does not adopt the duplicate
-  warning later.
-- A clerk must compare the values with the source document. Successful extraction is
-  not payment approval.
-- Without an LLM key, local demo mode is acceptable for development as long as it is
-  clearly labelled. It parses the actual uploaded document text; it does not insert
-  fabricated values.
-- The prototype is not production-ready for real supplier or personal data until
-  authentication, encryption, retention, audit logging, malware scanning and a privacy
-  review are added.
+## How it works
 
-## What I built and how to run it
-
-### Overview
-
-InvoiceCheck is a single-page React workspace backed by a FastAPI API and SQLite.
-
-A user can:
-
-1. drag/drop or choose a PDF, JPG or PNG up to 10 MB;
-2. see the original document next to the extracted fields;
-3. review or edit supplier, financial and line-item values;
-4. see explicit pass/review/fail/not-checked results rather than a misleading green
-   "safe" badge;
-5. mark the invoice as reviewed after checking it;
-6. reopen recent invoices; a correction after sign-off reopens the invoice;
-7. upload a duplicate and receive a warning with the matching invoice reference.
-
-There is no payment, approval, scheduling, authentication or external integration
-functionality.
-
-### Technology stack
-
-| Layer | Technology |
-| --- | --- |
-| Frontend | React 18, Vite 6, JavaScript/JSX, Tailwind CSS 3 |
-| Backend | Python, FastAPI, Pydantic 2 |
-| PDF text | PyMuPDF |
-| OCR | Tesseract 5 through pytesseract and Pillow |
-| Extraction | OpenAI-compatible chat-completions API, or labelled local parser |
-| Persistence | SQLite through SQLAlchemy 2 |
-| Tests | pytest and FastAPI TestClient |
-
-No React Router is used because the app has one page. No charting, component library or
-state-management framework was added.
-
-### Architecture
-
-```text
-Browser (React + Vite)
-  |
-  |  fetch JSON / multipart
-  v
-FastAPI routes (/api)
-  |
-  +--> file extension, size and signature validation
-  +--> SHA-256 hash, store the original document in the database
-  +--> PyMuPDF text layer, or render pages and run Tesseract OCR
-  +--> LLM JSON extraction (if configured)
-  |      or clearly labelled local parser (demo/no key/labelled fallback)
-  +--> Pydantic validation and normalisation
-  +--> duplicate lookup in SQLite
-  +--> deterministic Decimal validation
-  +--> persist invoice, line items, checks and review status
-  |
-  v
-SQLite (backend/invoices.db)
+```
+Browser (React)
+   |  fetch JSON / multipart form
+   v
+FastAPI  (/api)
+   |
+   +-- check file type, size and signature
+   +-- hash the file, store it in Postgres
+   +-- get text: PDF text layer, or render pages + Tesseract OCR
+   +-- extract fields: LLM JSON, or the labelled local parser
+   +-- normalise and validate the values (Pydantic + Decimal)
+   +-- look for duplicates
+   +-- save invoice, line items, check results and review status
+   |
+   v
+Postgres (Neon)
 ```
 
-The route layer handles HTTP concerns and persistence. Document/OCR, AI extraction,
-text helpers and validation live in separate services. The frontend sends all
-corrections back to `PUT /api/invoices/{id}`; it never recalculates authoritative totals
-locally. The server owns validation status and review status.
+The API splits neatly: `routes/` handles HTTP and saving, `services/` holds the real
+logic (PDF text, OCR, AI extraction, validation). The browser never calculates
+authoritative totals; it sends corrections to `PUT /api/invoices/{id}` and the server
+decides the status.
 
-Duplicate detection checks, in order:
+Duplicate detection checks two things, in order:
 
-1. SHA-256 file hash; then
-2. normalised supplier name (case, punctuation, `Ltd`/`Limited` and similar suffixes)
-   plus normalised invoice number, with a 0.9 fuzzy supplier-name threshold.
+1. the SHA-256 hash of the file (identical upload);
+2. normalised supplier name (ignoring case, punctuation, `Ltd`/`Limited`, with a 0.9
+   fuzzy threshold) plus the normalised invoice number.
 
-It deliberately cannot detect duplicates in the council's payment system. This is shown
-in the UI and documented as a limitation.
+It can only see invoices inside this app. It has no idea whether the council already
+paid something in its own system, and the UI says so.
 
-### Project structure
+## Tech stack
 
-```text
-invoice-verification-system/
+| Layer | What I used |
+| --- | --- |
+| Frontend | React 18, Vite, plain JSX, Tailwind CSS 3 |
+| Backend | Python, FastAPI, Pydantic 2 |
+| PDF text | PyMuPDF |
+| OCR | Tesseract 5 via pytesseract + Pillow |
+| Extraction | Any OpenAI-compatible chat API (Gemini in the live deployment) |
+| Database | SQLAlchemy 2 — SQLite locally, Postgres (Neon) when deployed |
+| Tests | pytest + FastAPI TestClient |
+
+There's no React Router because the app is one page. No chart library, no component
+library, no state-management framework — none of it was needed.
+
+## Project structure
+
+```
+invoicecheck/
 ├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   ├── utils/
-│   │   ├── App.jsx
-│   │   ├── index.css
-│   │   └── main.jsx
-│   ├── .env.example
-│   ├── package.json
-│   └── vite.config.js
+│   └── src/
+│       ├── components/      # upload panel, preview, extraction form, results, list
+│       ├── pages/
+│       ├── services/api.js
+│       ├── utils/
+│       ├── App.jsx
+│       └── main.jsx
 ├── backend/
 │   ├── app/
 │   │   ├── main.py
 │   │   ├── config.py
 │   │   ├── routes/
-│   │   ├── services/
-│   │   │   ├── pdf_extractor.py
-│   │   │   ├── ocr_service.py
-│   │   │   ├── ai_extractor.py
-│   │   │   ├── document_processor.py
-│   │   │   └── validation_service.py
+│   │   ├── services/        # pdf_extractor, ocr_service, ai_extractor,
+│   │   │                    # document_processor, validation_service
 │   │   ├── models/
 │   │   ├── schemas/
 │   │   └── database/
+│   ├── scripts/             # install_tesseract.sh, start.sh, unpack_deb.py
 │   ├── tests/
-│   │   ├── fixtures/
+│   │   ├── fixtures/        # six synthetic invoices
 │   │   ├── create_fixtures.py
 │   │   ├── test_api.py
 │   │   └── test_services.py
-│   ├── .env.example
 │   └── requirements.txt
 ├── docs/
 │   ├── QUESTIONS_AND_ASSUMPTIONS.md
 │   └── VERIFICATION_LOG.md
-├── .gitignore
+├── render.yaml
+├── vercel.json
 └── README.md
 ```
 
-### Installation
+## Running it locally
 
-Prerequisites:
+You'll need:
 
-- Python 3.11 or newer (tested with 3.14.7);
-- Node.js 18 or newer (tested with 26.12.1) and npm;
-- Tesseract OCR 5.x for scanned documents/images. On Windows, the UB Mannheim
-  installer is typical. If `tesseract` is not on `PATH`, set `TESSERACT_CMD` in
+- Python 3.11 or newer (I used 3.14 locally, 3.12 on Render);
+- Node.js 18+ and npm;
+- Tesseract 5.x if you want OCR on scans and photos. On Windows, the UB Mannheim
+  installer is the usual choice. If it isn't on your `PATH`, set `TESSERACT_CMD` in
   `backend/.env`.
 
-#### Backend setup
-
-From the project root:
+### Backend
 
 ```powershell
 cd backend
@@ -214,18 +151,19 @@ Copy-Item .env.example .env
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-On macOS/Linux, activate with `source .venv/bin/activate` and copy with
-`cp .env.example .env`.
+On macOS or Linux use `source .venv/bin/activate` and `cp .env.example .env`.
 
-The schema is created automatically on startup. Locally that is SQLite
-(`backend/invoices.db`). Uploaded documents are kept in the `documents` table, so no
-separate file store or disk is needed. API docs are available at
-<http://127.0.0.1:8000/docs> and health at <http://127.0.0.1:8000/api/health>.
+Tables are created automatically on startup. Locally the database is just
+`backend/invoices.db`. Uploaded documents go into the `documents` table, not onto the
+disk, which is what makes the free hosted setup possible.
 
-If OCR is not installed, the app still accepts and stores a document and switches to
-manual-entry mode; `ocr_configured` will be `false`. Digital PDFs continue to work.
+API docs: <http://127.0.0.1:8000/docs> · health: <http://127.0.0.1:8000/api/health>
 
-#### Frontend setup
+If Tesseract isn't installed the app still works: digital PDFs extract normally, scans
+are stored but fall back to manual entry, and `/api/health` reports
+`ocr_configured: false`.
+
+### Frontend
 
 In a second terminal:
 
@@ -236,62 +174,45 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>. The default API URL is `http://localhost:8000/api`.
-The frontend origin must appear in the backend's `CORS_ORIGINS` setting.
+Open <http://127.0.0.1:5173>. The default API URL is `http://localhost:8000/api`, and the
+frontend origin must be listed in the backend's `CORS_ORIGINS`.
 
-To build the production bundle:
+Production build: `npm run build`.
 
-```powershell
-npm run build
-```
-
-#### Environment variables
+### Environment variables
 
 Backend (`backend/.env`):
 
-| Variable | Default | Purpose |
+| Variable | Default | What it's for |
 | --- | --- | --- |
-| `DATABASE_URL` | `sqlite:///./invoices.db` | SQLAlchemy database URL. Relative SQLite paths resolve from `backend/`. |
-| `UPLOAD_DIR` | `./uploads` | Only used for documents stored before they moved into the database; new uploads never touch the disk. |
-| `MAX_UPLOAD_MB` | `10` | Maximum upload size in megabytes. |
+| `DATABASE_URL` | `sqlite:///./invoices.db` | SQLAlchemy URL. Relative SQLite paths resolve from `backend/`. |
+| `UPLOAD_DIR` | `./uploads` | Only used for documents saved before they moved into the database. New uploads never touch disk. |
+| `MAX_UPLOAD_MB` | `10` | Upload size limit in MB. |
 | `CORS_ORIGINS` | local Vite origins | Comma-separated allowed frontend origins. |
 | `TESSERACT_CMD` | auto-detected | Optional explicit path to `tesseract.exe`. |
-| `OCR_ZOOM` | `2.0` | PDF page render scale before OCR. |
-| `LLM_API_KEY` | empty | Enables real AI extraction when set. Never commit it. |
-| `OPENAI_API_KEY` | empty | Accepted as an alternative key name. |
-| `LLM_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible base URL. |
-| `LLM_MODEL` | `gpt-4o-mini` | Model name sent to the provider. |
-| `LLM_TIMEOUT_SECONDS` | `45` (local Ollama: `180`) | LLM request timeout. A timeout falls back to the local parser, so it must exceed the slowest expected local generation. |
+| `OCR_ZOOM` | `2.0` | How much to scale a PDF page before OCR. |
+| `LLM_API_KEY` | empty | Turns on real AI extraction. Never commit it. |
+| `OPENAI_API_KEY` | empty | Also accepted as a key name. |
+| `LLM_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible base URL. |
+| `LLM_MODEL` | `gpt-4o-mini` | Model name for that provider. |
+| `LLM_TIMEOUT_SECONDS` | `45` | LLM request timeout. If it expires the app falls back to the local parser, so for slow local models set it higher. |
 
 Frontend (`frontend/.env`):
 
-| Variable | Default | Purpose |
+| Variable | Default | What it's for |
 | --- | --- | --- |
-| `VITE_API_BASE_URL` | `http://localhost:8000/api` | Backend API base, including `/api`. |
+| `VITE_API_BASE_URL` | `http://localhost:8000/api` | Backend base URL, including `/api`. |
 
-To try the real AI path, set `LLM_API_KEY`, `LLM_BASE_URL` and `LLM_MODEL` to an
-OpenAI-compatible provider. Keep prompts and responses free of real council data until
-a privacy review is complete. Without a key, the UI explicitly displays
-"Demo mode. No LLM key is configured..." and the API reports
-`extraction_mode: "demo_parser"`. The parser reads the actual document text; it is not
-a mocked response.
+Vite bakes this value into the bundle at build time, so changing it means rebuilding.
 
-#### Using a local Ollama model
+With no key the UI says "Demo mode. No LLM key is configured…" and the API returns
+`extraction_mode: "demo_parser"`. That parser reads the real document text — it doesn't
+return hardcoded values — it just follows rules instead of asking a model.
 
-Ollama exposes an OpenAI-compatible endpoint, so no application code change is needed.
-Start Ollama and leave it running:
+### Using a local Ollama model instead
 
-```powershell
-ollama serve
-```
-
-In another terminal, pull the model if it is not already installed:
-
-```powershell
-ollama pull gemma:2b
-```
-
-Then set these values in `backend/.env` and restart the backend:
+Ollama speaks the same API, so nothing in the code changes. Start it with `ollama serve`,
+pull a small model (`ollama pull gemma:2b`), then set:
 
 ```dotenv
 LLM_API_KEY=ollama
@@ -300,271 +221,303 @@ LLM_MODEL=gemma:2b
 LLM_TIMEOUT_SECONDS=180
 ```
 
-The key value is a placeholder because Ollama does not require authentication;
-InvoiceCheck requires a non-empty key to enable AI extraction. Local models are slow
-on CPU-only machines, so extraction runs in a background task rather than inside the
-upload request: the upload returns at once, and the record stays in a `processing`
-state until the model answers (or the timeout falls back to the local parser). Keep
-the model small enough to answer within the timeout, otherwise every document waits
-the full timeout before falling back. On this development machine (CPU-only),
-`gemma:2b` took about 38 seconds cold and 23 seconds warm for the normal fixture, and
-up to about 52-60 seconds for a denser supplier invoice. A 60-second timeout therefore
-cut off some real invoices and fell back to the rules parser, so `180` is the
-recommended setting for local models. When AI extraction fails or times out, the
-record is stored with `extraction_mode: "local_fallback"` and the review screen shows
-"AI extraction was unavailable, so a local rules-based fallback was used."
-Model quality and response time vary by model and hardware, so compare every
-extracted value with the original.
+The key is a placeholder because Ollama doesn't check it; the app just needs something
+non-empty to switch AI extraction on.
 
-#### API endpoints
+Local models are slow on CPU, which is why extraction runs in a background task instead
+of inside the upload request. The upload returns immediately, the record sits in
+`processing`, and the page polls until it's done. On this machine (CPU only) `gemma:2b`
+took about 38 seconds cold and 23 seconds warm on the normal fixture, and up to about
+50–60 seconds on a denser invoice — a 60-second timeout cut real invoices off, so 180 is
+the safer setting. When AI fails or times out you get
+`extraction_mode: "local_fallback"` and a note on the review screen telling you to check
+every field by hand.
 
-| Method | Path | Purpose |
+### API endpoints
+
+| Method | Path | What it does |
 | --- | --- | --- |
-| `POST` | `/api/invoices/upload` | Validate and store one PDF/JPG/PNG. Returns `201` immediately with `extraction_mode: "processing"`; extraction and validation then run in the background. |
-| `GET` | `/api/invoices?limit=25` | List recent invoices, newest first. |
-| `GET` | `/api/invoices/{id}` | Retrieve one invoice with validation results. |
-| `PUT` | `/api/invoices/{id}` | Persist clerk corrections and re-run validation; resets review status to pending. |
-| `POST` | `/api/invoices/{id}/review` | Mark the record as reviewed; does not pay or approve it. |
-| `GET` | `/api/invoices/{id}/document` | Inline original-document preview/download. |
-| `GET` | `/api/health` | Service health, OCR availability and whether AI is configured. |
+| `POST` | `/api/invoices/upload` | Check and store one PDF/JPG/PNG. Returns `201` straight away with `extraction_mode: "processing"`; extraction and validation continue in the background. |
+| `GET` | `/api/invoices?limit=25` | Recent invoices, newest first. |
+| `GET` | `/api/invoices/{id}` | One invoice with its validation results. |
+| `PUT` | `/api/invoices/{id}` | Save clerk corrections, re-run validation, reset review status to pending. |
+| `POST` | `/api/invoices/{id}/review` | Mark as reviewed. Doesn't approve or pay anything. |
+| `GET` | `/api/invoices/{id}/document` | The original document, inline. |
+| `GET` | `/api/health` | Health, OCR availability and whether AI is configured. |
 
-Common failures return useful messages: unsupported type `415`, too large `413`,
-invalid file signature `400`, missing invoice `404`, and processing failure `500`.
-Uploaded files are checked by extension, size and actual file signature, not just the
-browser-supplied MIME type.
+Errors come back with a reason: `415` unsupported type, `413` too large, `400` bad file
+signature, `404` missing invoice, `500` processing failure. Uploads are checked by
+extension, size *and* actual file signature, not just the MIME type the browser claims.
 
-#### Regenerating the fixtures
+### Regenerating the test invoices
 
-The six synthetic invoices are committed under `backend/tests/fixtures/`. To regenerate
-them from code:
+The six fixtures in `backend/tests/fixtures/` are committed. To rebuild them:
 
 ```powershell
 cd backend
 .venv\Scripts\python.exe tests/create_fixtures.py
 ```
 
-All supplier names, addresses and amounts are fictional and marked as synthetic on the
-documents.
+Every supplier, address and amount in them is made up, and the documents say so.
 
 ## Deployment
 
-The app splits into a static frontend and a stateful API, so the two halves are hosted
-separately.
+The app is two pieces: a static frontend and a stateful API. They're hosted separately.
+
+- **Frontend** — Vercel, at <https://invoicecheck-nine.vercel.app>
+- **API** — Render free instance, at <https://invoicecheck-api.onrender.com>
+- **Database** — Neon Postgres (free tier)
+
+### Why there's no disk
+
+A free Render instance has an ephemeral filesystem and can't attach a persistent disk. So
+nothing important is written to it. The database lives in Neon, and each uploaded
+document is stored as a blob in the `documents` table in that same database. One free
+service instead of two, and no file system to lose on the next deploy.
 
 ### API on Render
 
-The backend runs on Render's **free** instance type as a native Python web service
-(no Docker). Because a free instance has an ephemeral filesystem and cannot attach a
-persistent disk, nothing important is written to it: the data lives in a hosted
-Postgres (Neon, free tier) and each uploaded document is stored in that same database
-in the `documents` table. `render.yaml` at the repository root defines the service:
+`render.yaml` in the repo root defines the service: native Python runtime (no Docker),
+root directory `backend`,
 
-- API: <https://invoicecheck-api.onrender.com>
-- Frontend: <https://invoicecheck-nine.vercel.app>
+```
+buildCommand: bash scripts/install_tesseract.sh && pip install -r requirements.txt
+startCommand: bash scripts/start.sh
+```
+
+To set it up yourself: **New + → Blueprint**, pick this repo (or use the deploy button
+below), then fill in the secrets `render.yaml` leaves blank.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/shivaramgundoju/invoicecheck)
 
-1. In Render, choose **New + → Blueprint** and select this repository, or use the
-   button above.
-2. Render creates `invoicecheck-api` on the Python runtime (root directory `backend`)
-   and runs
-   `buildCommand: bash scripts/install_tesseract.sh && pip install -r requirements.txt`
-   followed by `startCommand: bash scripts/start.sh`.
-3. Fill in the secrets that `render.yaml` leaves unset:
-
 | Variable | Value |
 | --- | --- |
-| `DATABASE_URL` | Neon connection string, e.g. `postgresql://user:pass@ep-xxx.eu-central-1.aws.neon.tech/invoicecheck?sslmode=require` |
-| `CORS_ORIGINS` | The deployed Vercel origin, e.g. `https://invoicecheck.vercel.app` |
-| `LLM_API_KEY` | Key for the hosted provider |
+| `DATABASE_URL` | Neon connection string, e.g. `postgresql://user:pass@ep-xxx.eu-central-1.aws.neon.tech/neondb?sslmode=require` |
+| `CORS_ORIGINS` | The deployed frontend origin |
+| `LLM_API_KEY` | Key for your provider |
 | `LLM_BASE_URL` | Provider's OpenAI-compatible base URL |
-| `LLM_MODEL` | Model name for that provider |
+| `LLM_MODEL` | Model name |
 
-#### Hosted LLM for extraction
+`postgres://` and `postgresql://` URLs are rewritten to the installed `psycopg` driver
+automatically, and tables are created on first startup, so an empty Neon database is
+enough. Free instances sleep after about 15 minutes without traffic and take roughly a
+minute to wake; the first request after a nap is slow for that reason.
 
-Any provider that speaks the OpenAI `/chat/completions` API works: set `LLM_BASE_URL`,
-`LLM_MODEL` and `LLM_API_KEY` and nothing else changes. The deployment uses **Gemini**
-through Google AI Studio's OpenAI-compatible endpoint, whose free tier needs no billing
-details and supports `response_format: json_object`:
+### AI provider
 
-| Variable | Gemini value |
+The live deployment uses **Gemini** through Google AI Studio's OpenAI-compatible
+endpoint, because the free tier doesn't need billing details:
+
+| Variable | Value |
 | --- | --- |
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` |
 | `LLM_MODEL` | `gemini-3.5-flash-lite` |
 | `LLM_API_KEY` | A key from <https://aistudio.google.com/apikey> |
 
-Only models on Google's free tier work without billing enabled; `gemini-3.5-flash-lite`
-is one of them, while a retired id such as `gemini-2.5-flash` answers `404` for new
-accounts. `GET {LLM_BASE_URL}/models` with the key lists what the project can actually
-call. Since the 2026-03-23 Gemini terms, only paid services may serve API clients to end
-users in the EEA/CH/UK, so the free tier is fine for internal or non-EEA use.
+Two things I ran into, in case you're setting this up:
 
-Other free tiers that work the same way: Groq (`https://api.groq.com/openai/v1`, model
-`openai/gpt-oss-120b`), OpenRouter (`https://openrouter.ai/api/v1`) with a `:free` model,
-and Cerebras (`https://api.cerebras.ai/v1`). Leave `LLM_API_KEY` empty and the app cleanly uses its
-rules-based parser instead; a provider error (bad key, out of quota) falls back the same
-way and the invoice carries an `extraction_warnings` entry explaining why.
+- Only free-tier models work without billing enabled. `gemini-3.5-flash-lite` is one of
+  them. A retired id like `gemini-2.5-flash` answers `404` for new accounts, so it's
+  worth checking `GET {LLM_BASE_URL}/models` with your key before trusting a model name
+  you found in a blog post.
+- Since the March 2026 Gemini terms, only paid services may serve API clients to end
+  users in the EEA/CH/UK. The free tier is fine for internal or non-EEA use.
 
-`postgres://` and `postgresql://` URLs are rewritten to the installed `psycopg`
-driver automatically, and tables are created on first startup, so an empty Neon
-database is enough. Free instances sleep after 15 minutes without traffic and take
-about a minute to wake, which is expected; background extraction still finishes
-because the frontend polls while the service is awake.
-
-#### Pinned dependencies and disabled telemetry
-
-`backend/requirements.txt` pins exact versions. An unpinned install on Render pulled a
-build whose `fastapi.telemetry` logging helper rejected its own call signature, so every
-request returned `500` while the same code answered normally on a developer machine.
-Pinning alone did not settle it, so the app now constructs `FastAPI` with
-`telemetry={"tracing": False, "metrics": False, "logs": False}`: it emits no telemetry,
-and switching the layer off removes the failing code path.
-
-#### Tesseract without root
-
-Render's native runtime does not grant root, so `apt-get install tesseract-ocr` is not
-available. `scripts/install_tesseract.sh` asks apt which packages `tesseract-ocr` and
-`tesseract-ocr-eng` resolve to on the build's distribution (`apt-get -s install`), so it
-works on both Ubuntu and Debian without hard-coded library names, downloads those
-packages, and unpacks them into `backend/.tesseract`. The path is inside the project on
-purpose: the build and the runtime do not share a `$HOME` on Render, so a binary placed
-there would be invisible to the running app. An `env.sh` with `PATH`,
-`LD_LIBRARY_PATH`, `TESSERACT_CMD` and `TESSDATA_PREFIX` is written next to it, and
-`scripts/start.sh` sources that before starting uvicorn.
-
-If the vendoring step fails, the deploy still succeeds: `/api/health` then reports
-`ocr_configured: false`, and scanned PDFs/images are saved but fall back to manual
-entry, while PDFs with a text layer keep working normally. Because build output is not
-retrievable through the Render API, every install step is written to
-`backend/.tesseract/install.log`, and `scripts/start.sh` prints that log at boot
-when the binary is missing. Packages are unpacked with `dpkg-deb` when present and with
-`scripts/unpack_deb.py` (standard library, `ar` + `tarfile`) otherwise.
+Any OpenAI-compatible provider works the same way — swap the three variables. Other free
+tiers I checked: Groq (`https://api.groq.com/openai/v1`, model `openai/gpt-oss-120b`),
+OpenRouter (`https://openrouter.ai/api/v1`, any `:free` model), Cerebras
+(`https://api.cerebras.ai/v1`). If the key is missing or the provider errors out, the app
+falls back to the local parser and adds an `extraction_warnings` note explaining why.
 
 ### Frontend on Vercel
 
-Import the repository as a new Vercel project with **Root Directory = `frontend`**.
-Vercel detects Vite, runs `npm run build` and serves `dist`. Set one environment
-variable before the first deploy:
+The Vercel project is connected to this GitHub repo, so a push to `master` deploys the
+site. Because the repo root isn't the frontend, `vercel.json` tells Vercel where the real
+app is:
+
+```json
+{
+  "installCommand": "cd frontend && npm install",
+  "buildCommand": "cd frontend && npm run build",
+  "outputDirectory": "frontend/dist"
+}
+```
+
+You only need one environment variable:
 
 | Variable | Value |
 | --- | --- |
-| `VITE_API_BASE_URL` | `https://<your-service>.onrender.com/api` |
+| `VITE_API_BASE_URL` | `https://invoicecheck-api.onrender.com/api` |
 
-Vite inlines that value at build time, so changing the API URL requires a redeploy.
+Set it for the Production environment *before* the deploy you care about — it's inlined
+into the JS at build time.
 
-### Why the API is not on Vercel
+### Why the API isn't on Vercel
 
-Storage is no longer the reason — with Postgres and the `documents` table the API keeps
-nothing on local disk. Two other limits still apply: the Vercel runtime image has no
-Tesseract, so scanned invoices and image uploads would fall back to manual entry; and
-work that continues after the HTTP response is not guaranteed on a serverless
-function, which is exactly what the background extraction relies on. Keeping the API
-on Render avoids both.
+Storage is no longer the reason, since Postgres plus the `documents` table keeps nothing
+on local disk. Two other limits still apply: Vercel's runtime has no Tesseract, so scans
+and photos would fall back to manual entry, and work that continues after the HTTP
+response (the background extraction) isn't guaranteed on a serverless function. Render
+avoids both.
+
+### Pinned dependencies and no telemetry
+
+`backend/requirements.txt` pins exact versions. An unpinned install pulled a FastAPI build
+whose `fastapi.telemetry` helper rejected its own call signature, so every request
+returned `500` on Render while the same code was fine locally. Pinning alone didn't fix
+it, so the app now builds `FastAPI` with
+`telemetry={"tracing": False, "metrics": False, "logs": False}`. No telemetry goes out,
+and the broken code path isn't reached.
+
+### Tesseract without root
+
+Render's native runtime gives you no root, so `apt-get install tesseract-ocr` isn't an
+option. `scripts/install_tesseract.sh` asks apt which packages `tesseract-ocr` and
+`tesseract-ocr-eng` actually resolve to on the build image (`apt-get -s install`), so it
+works on both Ubuntu and Debian without hardcoded library names. It downloads those
+packages and unpacks them into `backend/.tesseract`, inside the project on purpose: the
+build and the runtime don't share a `$HOME` on Render, so a binary put there would be
+invisible to the running app. The script writes `env.sh` with `PATH`,
+`LD_LIBRARY_PATH`, `TESSERACT_CMD` and `TESSDATA_PREFIX`, and `scripts/start.sh` sources
+it before starting uvicorn.
+
+If vendoring fails the deploy still succeeds — `/api/health` reports
+`ocr_configured: false`, scans fall back to manual entry, digital PDFs keep working.
+Build output isn't reachable through the Render API, so every step is logged to
+`backend/.tesseract/install.log`, and `scripts/start.sh` prints that log at boot if the
+binary is missing. Packages are unpacked with `dpkg-deb` when it exists, and with
+`scripts/unpack_deb.py` (stdlib `ar` + `tarfile`) otherwise.
 
 ## How I checked it works
 
-### Automated checks
+### Automated
 
-The final local test run produced:
+- **Backend:** `19 passed` with `python -m pytest -q` (OCR tests included, since
+  Tesseract is installed locally).
+- **Frontend:** `npm run lint` and `npm run build` both pass.
+- **Shell scripts:** `bash -n` clean on `install_tesseract.sh`, `start.sh` and
+  `unpack_deb.py`'s wrapper; `render.yaml` parses.
 
-- **Backend:** `19 passed` with
-  `backend\.venv\Scripts\python.exe -m pytest -q` (including OCR tests, because
-  Tesseract is available).
-- **Frontend:** `npm run lint` passed and `npm run build` completed successfully.
-- **Browser workflow:** a Playwright-driven Chrome session opened the real app against
-  the real backend, verified six recent invoices, opened a record, saw "Ready for Clerk
-  Review", marked it reviewed, checked the mobile layout at 390 px, and reported no
-  console or failed-response errors. This was a manual QA harness outside the committed
-  dependencies, not a substitute for a proper end-to-end test suite.
+The tests cover health, upload, PDF text extraction, OCR, editing and persistence, review
+status reset after a correction, missing fields, wrong totals, duplicate detection,
+original-vs-later duplicate behaviour, document preview, unsupported and fake files, and
+404s. Service tests cover ambiguous and clear dates, normalisation, validation semantics,
+and the LLM path against a mocked HTTP provider.
 
-The backend tests cover health, upload, PDF text extraction, OCR, editing and
-persistence, review reset after correction, missing fields, bad totals, duplicate
-detection, original-vs-later duplicate behaviour, document preview, unsupported/fake
-files and 404s. Service tests cover ambiguous and clear dates, normalisation, validation
-semantics and the LLM path with a mocked HTTP provider.
+### The six test invoices
 
-### Six-invoice verification
+I reset the local database and uploaded all six fixtures through the real HTTP API:
+normal, scanned, missing number, wrong totals, duplicate, blurry/ambiguous. All returned
+`201`, and I compared every extracted value against the fixture definitions.
 
-I reset the local database and uploads, then uploaded the six fixtures through the live
-HTTP API in this order: normal, scanned, missing number, incorrect totals, duplicate,
-blurry/ambiguous. All returned `201`. Actual extracted values were compared with the
-fixture definitions and checked arithmetically.
-
-| Fixture | Actual outcome | Overall status |
+| Fixture | What happened | Status |
 | --- | --- | --- |
-| Normal digital PDF | Every field and line item matched; PDF text source; all checks passed. | Ready for Clerk Review |
-| Scanned PNG | OCR source, 95.1% confidence; all values and calculations matched. | Ready for Clerk Review |
-| Missing invoice number | Number correctly left empty; required-fields check failed; duplicate check not performed. | Needs Human Review |
-| Incorrect totals | Printed total 1,350.00 vs calculated 1,200.00; 150.00 difference reported. | Needs Human Review |
-| Duplicate | Matched invoice #1 by normalised supplier and number; warning linked to #1. | Potential Duplicate |
-| Blurry/ambiguous JPG | OCR read the values at 93.8% confidence; both ambiguous dates were withheld and flagged; required date check failed. | Needs Human Review |
+| Normal digital PDF | All fields and line items matched; PDF text source; every check passed. | Ready for Clerk Review |
+| Scanned PNG | OCR source at 95.1% confidence; all values and maths matched. | Ready for Clerk Review |
+| Missing invoice number | Number left empty, required-fields check failed, duplicate check skipped. | Needs Human Review |
+| Incorrect totals | Printed total 1,350.00 vs calculated 1,200.00; the 150.00 gap was reported. | Needs Human Review |
+| Duplicate | Matched invoice #1 by supplier + number, warning linked to #1. | Potential Duplicate |
+| Blurry/ambiguous JPG | OCR read it at 93.8% confidence; both ambiguous dates withheld and flagged. | Needs Human Review |
 
-I also verified that marking the normal invoice reviewed returned `reviewed`, that saving
-a correction reset it to `pending_review`, that the PDF preview endpoint returned a valid
-PDF, and that all six records appeared in the list. Full expected-versus-actual notes,
-including limitations, are in [`docs/VERIFICATION_LOG.md`](docs/VERIFICATION_LOG.md).
+Also checked: marking an invoice reviewed returns `reviewed`, saving a correction resets
+it to `pending_review`, the preview endpoint returns a valid PDF, and all six records show
+in the list. Expected-versus-actual notes are in
+[`docs/VERIFICATION_LOG.md`](docs/VERIFICATION_LOG.md).
 
-### What is not tested
+### The live deployment
 
-- **No hosted LLM provider was tested** because no hosted API key was available. The AI
-  request, response parsing and local fallback are covered by mocked tests. The live
-  local Ollama path was checked separately: with `gemma:2b` the normal synthetic fixture
-  was extracted in about 38 seconds cold and 23 seconds warm, and the incorrect-totals
-  fixture in about 23 seconds; both returned `extraction_mode: "ai"`. On a second run
-  `gemma:2b` missed the vendor name and two line items, so validation correctly moved
-  the record to Needs Human Review. These are single local runs, not evidence of the
-  quality or speed of other models, providers or real invoices.
-- The Ollama path has not been run against all six fixtures or real council documents,
-  and local-model accuracy can vary substantially.
-- No formal WCAG audit, load test, penetration test or real-council-document test was
-  performed.
-- Deployment to Render and Vercel was not performed; only local services were tested.
-- The application-level duplicate check cannot prove whether an invoice was already paid
-  outside this app.
+- Uploaded the normal fixture to the deployed API and got `201` in about 0.4s; the
+  background job finished and the invoice came back with
+  `extraction_mode: "ai"`, `vendor_name: Northstar Office Supplies Ltd`,
+  `invoice_number: NS-2026-1042`, `total_amount: 2784.00`, `currency: GBP`, two line
+  items, no warnings, and `overall_status: "ready_for_clerk_review"`.
+- Uploaded a scanned image and got the vendor and `543.60` total back from OCR at 95.0%
+  confidence.
+- Redeployed the API and confirmed the invoice was still there — that's the proof Neon
+  Postgres is doing the storing, not the ephemeral disk.
+- Checked CORS from the deployed origin (`access-control-allow-origin` matched), and
+  confirmed the built JS bundle points at the Render API.
+- Drove the deployed site in a headless Chrome session: opened the page, attached a
+  fixture, clicked **Upload and Process**, watched `POST /api/invoices/upload` return
+  `201`, and saw the review screen fill in with the extracted values, "No issues
+  detected" and "Ready for Clerk Review", plus the invoice in the recent list. No console
+  errors.
 
-## How I used AI tools
+The test invoices created during these checks were deleted afterwards, so the live
+database starts empty.
 
-I used an AI coding assistant during the build. It helped scaffold the FastAPI/React
-application, propose parsing and validation edge cases, write and run tests, inspect the
-UI with browser automation, and draft the documentation. I reviewed the code and kept
-the implementation deliberately small rather than adding frameworks or generated
-dashboard features. AI assistance was not used to invent test results: the values and
-statuses in the verification log came from the actual local API run against the six
-fixtures, and the live-LLM limitation is recorded explicitly.
+### What I did *not* test
 
-The product also uses AI at runtime only when an LLM key is configured. The submitted
-default remains the clearly labelled local parser. Live local Ollama requests were also
-tested with synthetic invoices and the `gemma:2b` model; no real council data was sent
-to any provider.
+- No real council invoices — everything is synthetic. Field-level accuracy on real
+  documents is unknown.
+- No WCAG audit, no load test, no penetration test, no malware scanning.
+- The browser check covered the desktop layout only.
+- No authentication or multi-user behaviour, because neither exists yet.
+- The duplicate check can't see paid invoices outside this app.
 
-## What I'd do next with more time
+## Assumptions and open questions
 
-1. **Validate the real LLM path** against redacted, representative council invoices,
-   with a gold dataset and measured field-level accuracy. Add confidence reporting and a
-   clear comparison between AI and fallback extraction.
-2. **Add authentication, roles and an audit trail.** Record who reviewed what, when, and
-   retain previous values on every correction. Separate data entry from approval.
-3. **Integrate read-only with the payment/ERP system** so duplicate checks can include
-   paid invoices and purchase orders without this prototype making payments.
-4. **Harden production storage and operations.** Use managed Postgres/object storage,
-   background processing, retries, virus scanning, backups, structured monitoring and a
-   deletion/retention policy.
-5. **Improve document handling.** Support more input types, multi-invoice bundles,
-   rotation/deskew, better OCR preprocessing and per-field confidence.
-6. **Run a privacy, accessibility and security review** before any real data is uploaded.
-7. **Add proper end-to-end tests** for the browser workflow as part of CI.
+I didn't have access to council staff or their payment system, so I haven't invented
+answers on their behalf. The full list is in
+[`docs/QUESTIONS_AND_ASSUMPTIONS.md`](docs/QUESTIONS_AND_ASSUMPTIONS.md). The big ones:
 
-## Demo: link to a 3–5 minute video
+- **Which system is the source of truth for payments?** The duplicate check only sees
+  this app's database.
+- **Is it acceptable to send supplier documents to a third-party LLM?** No privacy or
+  data-processing review has been done. The local parser keeps everything on the server;
+  the LLM path sends the document text to the provider.
+- **Who can sign off, and what audit trail is required?** "Mark as Reviewed" is a
+  data-quality acknowledgement, nothing more. There's no login, no roles, no history.
+- **What are the duplicate and retention rules?** I compare normalised supplier + invoice
+  number and keep records indefinitely.
 
-**No video link is included because no demo video was recorded for this submission.**
-I did not want to add a broken or misleading link. A short walkthrough would show:
+Working assumptions I did make:
 
-1. starting the backend and frontend;
-2. uploading the normal PDF and comparing the extracted fields with the preview;
-3. uploading the incorrect-totals and missing-number fixtures to show specific warnings;
-4. uploading the duplicate fixture to show the linked duplicate warning;
-5. uploading the blurry fixture to show withheld ambiguous dates;
-6. editing a field, saving, and marking the invoice as reviewed.
+- UK council, mostly GBP. Currency codes are stored, no FX conversion.
+- One invoice per file. Multi-page PDFs are fine; a scanned PDF with no text layer gets
+  rendered and OCR'd.
+- Never guess a missing or ambiguous value — `04/03/2026` stays empty and gets flagged.
+- Keep values exactly as printed, even when the invoice's own maths is wrong. Reporting
+  the mismatch is the validator's job, not silently "fixing" it.
+- A 0.02 tolerance covers display rounding, and a line total may or may not include the
+  line's tax, because both layouts exist in the wild.
+- Duplicates are a warning, not a rejection. The later upload is flagged; when an older
+  record is revalidated only earlier records are compared, so the original doesn't
+  retroactively become a duplicate.
+- A clerk must compare the values against the document. Good extraction is not approval.
+- Demo mode is fine for development as long as it's labelled, because it parses the real
+  document rather than making values up.
 
-The source, setup instructions and actual test evidence are all available in this
-repository so the workflow can be exercised without a recording.
+## What I'd do next
+
+1. **Measure the AI properly.** Run it over redacted, representative invoices with a gold
+   standard and report field-level accuracy, not vibes.
+2. **Add auth, roles and an audit trail.** Who reviewed what, when, and what changed.
+   Separate data entry from approval.
+3. **Read-only integration with the payment/ERP system**, so duplicate checks can include
+   paid invoices and purchase orders without this tool ever being able to pay.
+4. **Harden the ops side:** managed Postgres/object storage, a real job queue with
+   retries, virus scanning, backups, monitoring and a retention policy.
+5. **Better document handling:** more input types, bundled invoices, deskew, stronger OCR
+   preprocessing, per-field confidence.
+6. **Privacy, accessibility and security review** before any real data is uploaded.
+7. **Real end-to-end tests in CI**, instead of the ad-hoc browser script I used.
+
+## Demo video
+
+There isn't one. I'd rather leave this blank than link something broken. If I recorded
+it, it would show: starting both services, uploading the normal PDF, then the
+wrong-totals, missing-number, duplicate and blurry fixtures to show each warning, and
+finally editing a field and marking the invoice reviewed.
+
+Everything above can be reproduced from this repo without a video.
+
+## Note on AI tools
+
+I used an AI coding assistant while building this. It helped scaffold the FastAPI/React
+app, suggest edge cases, write and run the tests, drive a browser to check the UI, and
+draft documentation. I read the code it produced and kept the implementation small
+instead of letting it add frameworks. No test result in here is invented: the statuses in
+the tables came from actual runs, and the limitations are listed even where they make the
+project look worse. The only AI in the product itself is the extraction step, and it only
+runs when you configure a key.
