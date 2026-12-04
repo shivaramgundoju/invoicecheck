@@ -65,8 +65,7 @@ requirements, and where this would be hosted in production.
   approval.
 - Without an LLM key, labelled demo mode is acceptable for development, because the
   parser reads the real uploaded text rather than inventing values.
-- This is not production-ready for real supplier or personal data until authentication,
-  encryption, retention, audit logging, malware scanning and a privacy review exist.
+- This is not production-ready for real supplier data yet; see "What I'd do next".
 
 ## What I built and how to run it
 
@@ -80,8 +79,6 @@ InvoiceCheck is a single-page React app talking to a FastAPI backend. You can:
 4. read explicit pass / review / fail results instead of one misleading green badge;
 5. mark the invoice reviewed once you've checked it (editing later reopens it);
 6. reopen recent invoices, or upload a duplicate and see which earlier invoice it matches.
-
-There is no payment, approval, scheduling, authentication or external integration.
 
 **Live app:** <https://invoicecheck-nine.vercel.app>
 **API health:** <https://invoicecheck-api.onrender.com/api/health>
@@ -260,11 +257,9 @@ Every supplier, address and amount is fictional and marked as synthetic on the d
 
 ### Where it's deployed
 
-The frontend is static and the API holds state, so they're hosted separately.
-
-- **Frontend** — Vercel: <https://invoicecheck-nine.vercel.app>
-- **API** — Render free instance: <https://invoicecheck-api.onrender.com>
-- **Database** — Neon Postgres (free tier)
+The frontend is static and the API holds state, so they're hosted separately: the site on
+Vercel, the API on Render's free instance, the database on Neon Postgres (also free). The
+three URLs are at the top of this section.
 
 A free Render instance has an ephemeral filesystem and can't attach a disk, so nothing
 important is written to it. Data lives in Neon, and each document is stored as a blob in
@@ -274,15 +269,10 @@ on the next deploy.
 `render.yaml` defines the API as a native Python service (no Docker), root directory
 `backend`, with
 `buildCommand: bash scripts/install_tesseract.sh && pip install -r requirements.txt`
-and `startCommand: bash scripts/start.sh`. Secrets left blank there:
-
-| Variable | Value |
-| --- | --- |
-| `DATABASE_URL` | Neon connection string, e.g. `postgresql://user:pass@ep-xxx.eu-central-1.aws.neon.tech/neondb?sslmode=require` |
-| `CORS_ORIGINS` | The deployed frontend origin |
-| `LLM_API_KEY` | Your provider's key |
-| `LLM_BASE_URL` | Provider's OpenAI-compatible base URL |
-| `LLM_MODEL` | Model name |
+and `startCommand: bash scripts/start.sh`. It leaves the settings from the configuration
+table above blank, with `DATABASE_URL` pointing at Neon (for example
+`postgresql://user:pass@ep-xxx.eu-central-1.aws.neon.tech/neondb?sslmode=require`) and
+`CORS_ORIGINS` set to the deployed frontend origin.
 
 `postgres://` and `postgresql://` URLs are rewritten to the installed `psycopg` driver
 automatically and tables are created on first startup, so an empty Neon database is
@@ -309,6 +299,11 @@ I checked: Groq (`https://api.groq.com/openai/v1`, `openai/gpt-oss-120b`), OpenR
 (`https://openrouter.ai/api/v1`, a `:free` model) and Cerebras (`https://api.cerebras.ai/v1`).
 If the key is missing or the provider errors, the app falls back to the local parser and
 adds an `extraction_warnings` note saying why.
+
+Free tiers have small per-minute quotas. Upload several invoices in quick succession and
+Gemini can answer `429`; that record comes back with `extraction_mode: "local_fallback"`
+and a warning, and re-uploading a minute later uses the AI again. It's normal, not a bug,
+and it's visible in the demo recording.
 
 **Vercel.** The project is connected to GitHub, so a push to `master` deploys the site.
 The repo root isn't the frontend, so `vercel.json` points the build at it:
@@ -419,7 +414,7 @@ limitations are listed even where they make the project look weaker.
 
 The product itself only uses AI when you configure a key. Everything else — OCR,
 validation, duplicate matching — is deterministic. No real council data was sent to any
-provider during testing; only the synthetic fixtures.
+provider during testing.
 
 ## What I'd do next with more time
 
@@ -439,15 +434,22 @@ provider during testing; only the synthetic fixtures.
 
 ## Demo: [docs/demo.mp4](docs/demo.mp4)
 
-**[Watch the screen capture (22 seconds, no sound)](docs/demo.mp4)**
+**[Watch the walkthrough (3 min 12 s, no sound)](docs/demo.mp4)**
 
-It was recorded against the live deployment, not a local build. It shows one invoice
-going through the whole path: upload a PDF, the background job starts, the extracted
-values appear next to the original document, and the validation results come back clean
-with "Ready for Clerk Review". Captions mark each step.
+Recorded against the live deployment, start to finish:
 
-It's a recording of the single happy path, so it doesn't cover the warning cases — the
-fixtures for those are in `backend/tests/fixtures/` and the results table above says what
-each one produces. A longer narrated walkthrough would cover the wrong-totals,
-missing-number, duplicate and blurry invoices, then edit a field and mark the invoice
-reviewed; I kept this one short because that flow is easy to reproduce from the live app.
+1. uploading a digital PDF and watching the fields appear beside the document;
+2. the validation results — every check passing — and "Mark as Reviewed";
+3. an invoice whose printed totals don't add up;
+4. an invoice with no invoice number, so the required-field check fails;
+5. the same invoice uploaded again, to show the duplicate warning and which record it
+   matches;
+6. a scanned image, which goes through OCR instead of a text layer;
+7. the recent-invoices list, and the phone-sized layout.
+
+Captions mark each step. There's no narration.
+
+One honest detail: on the invoice with the wrong totals, the free Gemini tier rate-limited
+the burst of uploads, so that record fell back to the local parser and said so on screen.
+Re-uploading it a minute later returned `extraction_mode: "ai"` — the fallback is the
+designed behaviour, not a crash.
